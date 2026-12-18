@@ -116,7 +116,11 @@ def test_generate_explanation_llm_failure_fallback(tmp_path):
         llm_max_tokens=400,
         llm_timeout_s=1.0,
     )
-    from app.contracts.common import EvidenceReasonCode, NARRATIVE_REQUIRED_GATES, EvidenceGateResult
+    from app.contracts.common import (
+        NARRATIVE_REQUIRED_GATES,
+        EvidenceGateResult,
+        EvidenceReasonCode,
+    )
 
     req = EligibilityRequest(
         request_id=uuid4(),

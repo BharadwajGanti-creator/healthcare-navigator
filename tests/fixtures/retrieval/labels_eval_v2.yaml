@@ -1,0 +1,23 @@
+# Primary relevance: chunk must contain text_phrase (case-insensitive substring).
+queries:
+  - query: "allowable expenses childcare"
+    text_phrase: "Childcare costs"
+    negative: false
+  - query: "means test threshold income"
+    text_phrase: "qualifying financial threshold"
+    negative: false
+  - query: "ordinarily resident"
+    text_phrase: "Ordinarily resident"
+    negative: false
+  - query: "GP visit card overview"
+    text_phrase: "GP visit card"
+    negative: false
+  - query: "paraphrase childcare means test costs"
+    text_phrase: "Childcare costs"
+    negative: false
+  - query: "zzzznonexistentquerytoken"
+    text_phrase: "__none__"
+    negative: true
+  - query: "financial threshold income weekly"
+    text_phrase: "Net weekly income"
+    negative: false

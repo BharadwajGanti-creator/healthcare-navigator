@@ -1,0 +1,22 @@
+{
+  "_comment": "PROPOSED ONLY — not approved. Populate rates from review_packet candidates after human verification. Do not activate without hcnav-rules approve + non-production review.",
+  "artifact_id": "PROPOSED-gp-visit-card-v1-PENDING-HUMAN-REVIEW",
+  "schema_version": "1.0.0",
+  "scheme": "gp_visit_card",
+  "corpus_release_id": "20261217T200818.701174Z-5b8ceda3",
+  "source_id": "REVIEWER_MUST_SET",
+  "source_content_sha256": "REVIEWER_MUST_SET",
+  "evidence_chunk_id": null,
+  "effective_from": null,
+  "effective_to": null,
+  "test_only": false,
+  "fixture_label": null,
+  "approval": { "status": "pending" },
+  "boundary_semantics": "REVIEWER_MUST_CONFIRM_FROM_SOURCE",
+  "automatic_tracks": {
+    "age_under_8": false,
+    "age_70_or_over": false,
+    "carers_benefit_or_allowance": false
+  },
+  "means_test_rates": null
+}

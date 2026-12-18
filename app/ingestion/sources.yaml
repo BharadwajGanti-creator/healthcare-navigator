@@ -1,0 +1,36 @@
+# HSE GP Visit Card — primary source registry (v1)
+# url_verified_at: set by ingestion CLI or manual audit (UTC ISO date)
+scheme: gp_visit_card
+allowlist_hosts:
+  - www2.hse.ie
+  - assets.hse.ie
+  - www2.healthservice.hse.ie
+
+sources:
+  - source_id: hse_gp_visit_cards_hub
+    canonical_url: https://www2.hse.ie/services/schemes-allowances/gp-visit-cards/gp-visit-cards/
+    expected_content_types:
+      - text/html
+    authority_tier: primary
+    url_verified_at: "2026-12-17"
+
+  - source_id: hse_gp_visit_card_8_to_69
+    canonical_url: https://www2.hse.ie/services/schemes-allowances/gp-visit-cards/gp-visit-card-8-to-69/
+    expected_content_types:
+      - text/html
+    authority_tier: primary
+    url_verified_at: "2026-12-17"
+
+  - source_id: hse_gp_visit_application_form_pdf
+    canonical_url: https://assets.hse.ie/media/documents/Medical_Card_and_GP_Visit_Card_Application_Form.pdf
+    expected_content_types:
+      - application/pdf
+    authority_tier: primary
+    url_verified_at: "2026-12-17"
+
+  - source_id: hse_national_assessment_guidelines_pdf
+    canonical_url: https://www2.healthservice.hse.ie/files/690/
+    expected_content_types:
+      - application/pdf
+    authority_tier: primary
+    url_verified_at: "2026-12-17"

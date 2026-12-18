@@ -1,0 +1,16 @@
+.venv
+.git
+.github
+.pytest_cache
+__pycache__
+*.pyc
+data/
+data_live/
+data_verify/
+terminals/
+agent-tools/
+*.md
+!README.md
+tests/
+examples/
+docs/

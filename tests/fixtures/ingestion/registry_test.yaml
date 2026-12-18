@@ -1,0 +1,14 @@
+scheme: gp_visit_card
+allowlist_hosts:
+  - example.com
+sources:
+  - source_id: test_html
+    canonical_url: https://example.com/gp.html
+    expected_content_types:
+      - text/html
+    authority_tier: primary
+  - source_id: test_pdf
+    canonical_url: https://example.com/form.pdf
+    expected_content_types:
+      - application/pdf
+    authority_tier: primary

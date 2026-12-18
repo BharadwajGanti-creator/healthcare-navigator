@@ -1,0 +1,8 @@
+# Labels resolved after ingest; chunk_ids filled at test runtime via resolve_labels()
+queries:
+  - query: "allowable expenses childcare"
+    heading_contains: "Allowable expenses"
+  - query: "means test threshold income"
+    heading_contains: "Means test"
+  - query: "ordinarily resident"
+    heading_contains: "GP visit card"

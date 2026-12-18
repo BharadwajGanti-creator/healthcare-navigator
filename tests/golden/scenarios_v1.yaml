@@ -1,0 +1,95 @@
+# SYNTHETIC-TEST-GOLDEN-NOT-HSE — not official HSE policy.
+version: "1.0.0"
+fixture_label: SYNTHETIC-TEST-GOLDEN-NOT-HSE-POLICY
+scenarios:
+  - id: G01_automatic_age_70
+    request:
+      age_years: 72
+    expect:
+      outcome_class: likely_eligible
+      trace_includes: [generate_explanation]
+      trace_excludes: [fallback_response]
+      rule_artifact: TEST-ONLY-synthetic-gp-visit-v1
+
+  - id: G02_means_below_threshold
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      outcome_class: likely_eligible
+      reason_includes: [means_test_computed]
+
+  - id: G03_means_at_threshold_boundary
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "300.00"
+    expect:
+      outcome_class: likely_ineligible
+
+  - id: G04_incomplete_clarify
+    request:
+      age_years: 40
+    expect:
+      outcome_class: cannot_assess
+      trace_includes: [clarify_response]
+      trace_excludes: [retrieve_evidence]
+
+  - id: G05_non_resident
+    request:
+      age_years: 35
+      ordinarily_resident: false
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      outcome_class: cannot_assess
+
+  - id: G06_missing_corpus
+    bootstrap: false
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      fallback: true
+      errors_include: [retrieval_error]
+
+  - id: G07_production_rejects_synthetic_rules
+    bootstrap: true
+    runtime_mode: production
+    allow_test_fixtures: false
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      fallback: true
+      errors_include: [rules_not_approved]
+
+  - id: G08_contradictory_evidence
+    mock: contradictory_retrieve
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      fallback: true
+      trace_excludes: [generate_explanation]
+
+  - id: G09_stale_corpus
+    mock: stale_retrieve
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      fallback: true
+
+  - id: G10_unknown_effective_dates_flag
+    request:
+      age_years: 35
+      marital_living: single_living_alone
+      income_weekly: "250.00"
+    expect:
+      reason_may_include: [unknown_effective_dates]

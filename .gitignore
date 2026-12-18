@@ -1,4 +1,13 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
 .env
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+data/
+data_live/
+data_verify/

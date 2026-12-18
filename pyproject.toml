@@ -1,0 +1,53 @@
+[project]
+name = "healthcare-navigator"
+version = "0.1.0"
+description = "Ireland-focused healthcare scheme navigation (GP Visit Card)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.10,<3",
+    "httpx>=0.28,<1",
+    "pyyaml>=6,<7",
+    "beautifulsoup4>=4.12,<5",
+    "pypdf>=5,<6",
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.32,<1",
+    "langgraph>=0.4,<1",
+    "typing-extensions>=4.12,<5",
+]
+
+[project.scripts]
+hcnav-ingest = "app.ingestion.cli:main"
+hcnav-corpus = "app.corpus.cli:main"
+hcnav-retrieve = "app.retrieval.cli:main"
+hcnav-rules = "app.rules.cli:main"
+hcnav-api = "app.main:run"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9",
+    "ruff>=0.8,<1",
+]
+examples = [
+    "langgraph>=0.4,<1",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app", "tests", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

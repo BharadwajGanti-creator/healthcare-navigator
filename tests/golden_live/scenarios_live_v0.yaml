@@ -1,0 +1,17 @@
+# LIVE-POLICY-GOLDEN — NOT INDEPENDENTLY APPROVED
+version: "0.0.0"
+fixture_label: LIVE-POLICY-GOLDEN-PENDING-HUMAN-SIGNOFF
+status: blocked
+corpus_release_id: "20261217T200818.701174Z-5b8ceda3"
+note: >
+  Expected outcomes MUST be authored by a human reviewer from approved artifacts.
+  Do not run against production endpoints until D8 sign-off.
+scenarios: []
+# Example structure (do not execute):
+#  - id: L01_means_example_PENDING
+#    rule_artifact_id: PROPOSED-gp-visit-card-v1-PENDING-HUMAN-REVIEW
+#    evidence_chunk_id: REVIEWER_SET
+#    request: { ... }
+#    expect:
+#      outcome_class: PENDING_HUMAN_SIGNOFF
+#      source_content_sha256: REVIEWER_SET

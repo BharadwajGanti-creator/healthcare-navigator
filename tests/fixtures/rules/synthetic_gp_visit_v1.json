@@ -1,0 +1,30 @@
+{
+  "artifact_id": "TEST-ONLY-synthetic-gp-visit-v1",
+  "schema_version": "1.0.0",
+  "scheme": "gp_visit_card",
+  "corpus_release_id": "PLACEHOLDER",
+  "source_id": "test_html",
+  "source_content_sha256": "PLACEHOLDER",
+  "evidence_chunk_id": null,
+  "effective_from": "2020-01-01",
+  "effective_to": null,
+  "test_only": true,
+  "fixture_label": "SYNTHETIC-TEST-RULES-NOT-HSE",
+  "approval": { "status": "pending" },
+  "boundary_semantics": "at_or_above_threshold_likely_ineligible",
+  "automatic_tracks": {
+    "age_under_8": true,
+    "age_70_or_over": true,
+    "carers_benefit_or_allowance": true
+  },
+  "means_test_rates": {
+    "basic_weekly_threshold_eur": {
+      "single_living_alone": "300.00",
+      "single_living_with_family": "280.00",
+      "married_or_cohabiting": "400.00",
+      "single_parent": "400.00"
+    },
+    "dependant_under_16_weekly_eur": "20.00",
+    "dependant_16_plus_weekly_eur": "25.00"
+  }
+}

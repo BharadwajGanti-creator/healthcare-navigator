@@ -51,7 +51,7 @@ v1: **no `user_notes`** field.
 
 `EvidenceGateResult` (`passed_codes`, `failed_codes`) with `EvidenceReasonCode` enum — **no numeric confidence**.
 
-`narrative_permitted` is true only when all codes in `NARRATIVE_REQUIRED_GATES` are present in `passed_codes` (see `app/contracts/common.py`).
+`narrative_permitted` requires all codes in `NARRATIVE_REQUIRED_GATES`, plus either `source_effective_dates_verified` (and no `source_not_effective_for_assessment` failure) or an isolated `synthetic_isolated_effective_date_waiver` when synthetic fixtures explicitly permit unknown corpus effective dates (see `app/contracts/common.py`).
 
 Evaluation helper: `evaluate_evidence_gates()` in `app/domain/gates.py`.
 

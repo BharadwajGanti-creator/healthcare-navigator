@@ -83,6 +83,31 @@ def test_numeric_invention_in_claim():
     assert any(i.code == "numeric_invention" for i in res.issues)
 
 
+def test_empty_claims_rejected_when_required():
+    out = LLMExplanationOutput(
+        outcome_class="likely_eligible",
+        rule_track="means_test_8_to_69",
+        summary="You are likely eligible under the means test.",
+        claims=[],
+    )
+    ev = _evidence("income threshold policy applies for applicants")
+    res = verify_explanation(output=out, reasoning=_reasoning(), evidence=ev)
+    assert not res.ok
+    assert any(i.code == "empty_claims_required" for i in res.issues)
+
+
+def test_unsupported_summary_without_claims():
+    out = LLMExplanationOutput(
+        outcome_class="likely_eligible",
+        rule_track="means_test_8_to_69",
+        summary="Based on your income you are likely eligible for a GP visit card.",
+        claims=[],
+    )
+    ev = _evidence("unrelated text only")
+    res = verify_explanation(output=out, reasoning=_reasoning(), evidence=ev)
+    assert any(i.code in {"empty_claims_required", "unsupported_summary"} for i in res.issues)
+
+
 def test_outcome_numeric_change_rejected():
     out = LLMExplanationOutput(
         outcome_class="likely_ineligible",

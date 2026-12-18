@@ -14,10 +14,11 @@ from app.contracts.common import (
 from app.contracts.corpus_approval import RetrievalReasonCode
 from app.contracts.evidence import CorpusFreshnessStatus
 from app.contracts.graph import GraphState, RoutingDecision
-from app.contracts.reasoning import Citation, ReasoningOutcome
+from app.contracts.reasoning import ReasoningOutcome
 from app.domain.completeness import missing_fields_for_assessment
 from app.domain.gates import evaluate_evidence_gates
 from app.domain.gp_visit_card.engine import assess_deterministic
+from app.graph.citations import bind_provenance_citations
 from app.graph.deps import WorkflowDeps
 from app.llm.prompt import build_explanation_prompts
 from app.llm.protocol import ExplanationRequest
@@ -25,8 +26,6 @@ from app.llm.verify import verify_explanation
 from app.observability.logging import log_workflow_event
 from app.retrieval.service import retrieve_lexical
 from app.rules.loader import RuleLoadError, load_active_rule_set
-
-_HSE_GP_URL = "https://www2.hse.ie/services/schemes-allowances/gp-visit-cards/gp-visit-cards/"
 
 _BLOCKING_RETRIEVAL = {
     RetrievalReasonCode.NO_ACTIVE_APPROVED_RELEASE.value,
@@ -150,6 +149,12 @@ def _threshold_computed(state: GraphState) -> bool:
     }
 
 
+def _gate_kwargs(deps: WorkflowDeps) -> dict:
+    return {
+        "allow_synthetic_effective_date_waiver": deps.synthetic_artifacts_permitted,
+    }
+
+
 def evaluate_prerequisite_gates(state: GraphState, *, deps: WorkflowDeps) -> dict:
     """Mandatory integrity/approval/freshness gates before citations or explanation."""
     gates = evaluate_evidence_gates(
@@ -159,25 +164,19 @@ def evaluate_prerequisite_gates(state: GraphState, *, deps: WorkflowDeps) -> dic
         citations=[],
         assessment_date=state.assessment_date or date.today(),
         threshold_computed=_threshold_computed(state),
+        **_gate_kwargs(deps),
     )
     return {"evidence_gates": gates, "explanation_md": None, "citations": []}
 
 
 def bind_citations(state: GraphState, *, deps: WorkflowDeps) -> dict:
     """Attach citation bindings only — no narrative prose."""
-    citations: list[Citation] = []
-    if state.evidence and state.evidence.chunks:
-        for idx, chunk in enumerate(state.evidence.chunks[:3]):
-            citations.append(
-                Citation(
-                    citation_id=f"bind-{idx}",
-                    chunk_id=chunk.chunk_id,
-                    canonical_url=_HSE_GP_URL,
-                    label=" > ".join(chunk.heading_path) or chunk.source_id,
-                    quoted_span=chunk.text[:200] if chunk.text else None,
-                )
-            )
-    return {"citations": citations}
+    citations, cite_errors = bind_provenance_citations(deps.data_dir, state.evidence)
+    updates: dict = {"citations": citations}
+    if cite_errors:
+        updates["citations"] = []
+        updates["errors"] = [*state.errors, *cite_errors]
+    return updates
 
 
 def evaluate_narrative_gates(state: GraphState, *, deps: WorkflowDeps) -> dict:
@@ -188,6 +187,7 @@ def evaluate_narrative_gates(state: GraphState, *, deps: WorkflowDeps) -> dict:
         citations=state.citations,
         assessment_date=state.assessment_date or date.today(),
         threshold_computed=_threshold_computed(state),
+        **_gate_kwargs(deps),
     )
     return {"evidence_gates": gates}
 
@@ -248,28 +248,36 @@ def generate_explanation(state: GraphState, *, deps: WorkflowDeps) -> dict:
         ok=verification.ok,
     )
     if not verification.ok:
-        return {
-            "fallback_message": "Generated explanation failed verification.",
-            "explanation_md": None,
-            "errors": [
-                WorkflowError(
-                    code=ErrorCode.LLM_ERROR,
-                    message=i.message,
-                    detail={"code": i.code},
-                    node="generate_explanation",
-                )
-                for i in verification.issues
-            ],
-            "explanation_verified": False,
-        }
+        return _verified_claims_fallback_body(state, issues=verification.issues)
 
-    body = llm_out.summary
-    if llm_out.claims:
-        claim_lines = [
-            f"- {c.text} (chunks: {', '.join(c.chunk_ids)})" for c in llm_out.claims
-        ]
-        body += "\n\n" + "\n".join(claim_lines)
-    return {"explanation_md": body, "explanation_verified": True}
+    claim_lines = [f"- {text}" for text in verification.supported_claim_texts]
+    body = "\n".join(claim_lines)
+    if llm_out.disclaimer:
+        body = f"{body}\n\n{llm_out.disclaimer}" if body else llm_out.disclaimer
+    return {"explanation_md": body or None, "explanation_verified": bool(claim_lines)}
+
+
+def _verified_claims_fallback_body(state: GraphState, *, issues: list) -> dict:
+    reasoning = state.reasoning
+    assert reasoning is not None
+    stub = (
+        "[Deterministic explanation fallback — LLM output not published.]\n\n"
+        f"Indicative outcome: **{reasoning.outcome_class.value}** (track: {reasoning.rule_track}). "
+        "This summarises structured reasoning only; confirm with HSE official sources."
+    )
+    return {
+        "explanation_md": stub,
+        "errors": [
+            WorkflowError(
+                code=ErrorCode.LLM_ERROR,
+                message=i.message,
+                detail={"code": i.code},
+                node="generate_explanation",
+            )
+            for i in issues
+        ],
+        "explanation_verified": False,
+    }
 
 
 def clarify_response(state: GraphState, *, deps: WorkflowDeps) -> dict:
@@ -299,6 +307,7 @@ def fallback_response(state: GraphState, *, deps: WorkflowDeps) -> dict:
             citations=[],
             assessment_date=state.assessment_date or date.today(),
             threshold_computed=False,
+            **_gate_kwargs(deps),
         )
     reasoning = state.reasoning or ReasoningOutcome(outcome_class=OutcomeClass.UNCLEAR)
     return {

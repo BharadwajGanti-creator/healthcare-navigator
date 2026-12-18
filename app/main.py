@@ -77,11 +77,17 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     return app
 
 
-# Default ASGI app uses production settings; tests call create_app(...) explicitly.
+# Import-safe default (production fail-closed). CLI / Uvicorn entry loads validated env settings.
 app = create_app(production_settings())
+
+
+def load_runtime_settings() -> AppSettings:
+    """Validated settings from environment — used for Uvicorn and hcnav-api."""
+    return AppSettings.from_env()
 
 
 def run() -> None:
     import uvicorn
 
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=False)
+    settings = load_runtime_settings()
+    uvicorn.run(create_app(settings), host="127.0.0.1", port=8000, reload=False)

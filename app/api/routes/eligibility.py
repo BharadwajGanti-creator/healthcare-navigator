@@ -5,7 +5,6 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.api.logging_redact import redact_payload
 from app.api.mapper import to_eligibility_response
 from app.contracts.common import ErrorCode, WorkflowError
 from app.contracts.request import EligibilityRequestEnvelope
@@ -63,10 +62,11 @@ def assess_gp_visit_card(body: EligibilityRequestEnvelope, request: Request) -> 
                 ).model_dump(mode="json"),
             ) from exc
 
-    logger.info(
-        "assess request_id=%s payload=%s",
-        req.request_id,
-        redact_payload(req.model_dump(mode="json")),
+    correlation_id = getattr(request.state, "correlation_id", str(req.request_id))
+    log_workflow_event(
+        request_id=req.request_id,
+        correlation_id=correlation_id,
+        event="assess_started",
     )
     try:
         final = run_workflow(req, deps)
@@ -80,7 +80,6 @@ def assess_gp_visit_card(body: EligibilityRequestEnvelope, request: Request) -> 
             ).model_dump(mode="json"),
         ) from exc
     response = to_eligibility_response(final, settings)
-    correlation_id = getattr(request.state, "correlation_id", str(req.request_id))
     log_workflow_event(
         request_id=req.request_id,
         correlation_id=correlation_id,

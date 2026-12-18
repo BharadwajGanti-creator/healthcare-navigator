@@ -35,6 +35,7 @@ class AppSettings:
     llm_model: str = "gpt-4o-mini"
     llm_allowed_hosts: frozenset[str] = frozenset({"api.openai.com"})
     llm_max_response_bytes: int = 64_000
+    llm_max_retry_after_s: float = 30.0
     hse_application_url: str = "https://www2.hse.ie/services/schemes-allowances/gp-visit-cards/gp-visit-cards/"
 
     def __post_init__(self) -> None:
@@ -91,6 +92,9 @@ class AppSettings:
             ),
             llm_max_response_bytes=int(
                 os.environ.get("HCNAV_LLM_MAX_RESPONSE_BYTES", "64000")
+            ),
+            llm_max_retry_after_s=float(
+                os.environ.get("HCNAV_LLM_MAX_RETRY_AFTER_S", "30")
             ),
         )
 

@@ -28,6 +28,7 @@ def evaluate_evidence_gates(
     assessment_date: date,
     threshold_computed: bool,
     max_corpus_age_days: int = DEFAULT_MAX_CORPUS_AGE_DAYS,
+    allow_synthetic_effective_date_waiver: bool = False,
 ) -> EvidenceGateResult:
     passed: list[EvidenceReasonCode] = []
     failed: list[EvidenceReasonCode] = []
@@ -46,6 +47,7 @@ def evaluate_evidence_gates(
             [
                 EvidenceReasonCode.RETRIEVAL_FAILED,
                 EvidenceReasonCode.CORPUS_STALE,
+                EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_UNVERIFIED,
             ]
         )
     else:
@@ -65,22 +67,35 @@ def evaluate_evidence_gates(
         else:
             passed.append(EvidenceReasonCode.NO_CONTRADICTORY_EVIDENCE)
 
-        if (
-            evidence.oldest_primary_effective_from
-            and assessment_date < evidence.oldest_primary_effective_from
-        ):
-            failed.append(EvidenceReasonCode.SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT)
+        if evidence.has_unknown_effective_dates:
+            failed.append(EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_UNVERIFIED)
+            if allow_synthetic_effective_date_waiver:
+                passed.append(EvidenceReasonCode.SYNTHETIC_ISOLATED_EFFECTIVE_DATE_WAIVER)
         else:
-            passed.append(EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT)
+            passed.append(EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_VERIFIED)
+            if (
+                evidence.oldest_primary_effective_from
+                and assessment_date < evidence.oldest_primary_effective_from
+            ):
+                failed.append(EvidenceReasonCode.SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT)
+            else:
+                passed.append(EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT)
 
     if rules is None or rules.approval.status != ApprovalStatus.APPROVED:
         failed.append(EvidenceReasonCode.RULE_ARTIFACT_NOT_APPROVED)
+        failed.append(EvidenceReasonCode.RULE_EFFECTIVE_DATES_UNVERIFIED)
     else:
         passed.append(EvidenceReasonCode.RULE_ARTIFACT_APPROVED)
-        if rules.effective_from is not None and assessment_date < rules.effective_from:
-            if EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT in passed:
-                passed.remove(EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT)
-            failed.append(EvidenceReasonCode.SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT)
+        if rules.effective_from is None:
+            failed.append(EvidenceReasonCode.RULE_EFFECTIVE_DATES_UNVERIFIED)
+            if not allow_synthetic_effective_date_waiver:
+                failed.append(EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_UNVERIFIED)
+        else:
+            passed.append(EvidenceReasonCode.RULE_EFFECTIVE_DATES_VERIFIED)
+            if assessment_date < rules.effective_from:
+                if EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT in passed:
+                    passed.remove(EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT)
+                failed.append(EvidenceReasonCode.SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT)
 
     if threshold_computed:
         passed.append(EvidenceReasonCode.THRESHOLD_COMPUTED)

@@ -34,3 +34,5 @@ class Citation(BaseModel):
     canonical_url: HttpUrl
     label: str
     quoted_span: str | None = Field(default=None, max_length=500)
+    source_id: str | None = None
+    content_sha256: str | None = Field(default=None, max_length=128)

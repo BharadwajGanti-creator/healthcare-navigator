@@ -10,6 +10,9 @@ from app.contracts.llm_explanation import LLMExplanationOutput
 from app.contracts.reasoning import ReasoningOutcome
 
 _AMOUNT_RE = re.compile(r"€\s*\d+[\d.,]*|\d+\.\d{2}\s*eur", re.I)
+_SUBSTANTIVE_SUMMARY_RE = re.compile(
+    r"\b(eligible|ineligible|income|threshold|means|residen|depend|carer)\b", re.I
+)
 
 
 @dataclass
@@ -25,6 +28,7 @@ class VerificationResult:
     claims_total: int = 0
     claims_supported: int = 0
     claims_unsupported: int = 0
+    supported_claim_texts: list[str] = field(default_factory=list)
 
     @property
     def unsupported_claim_rate(self) -> float:
@@ -38,10 +42,12 @@ def verify_explanation(
     output: LLMExplanationOutput,
     reasoning: ReasoningOutcome,
     evidence: EvidencePack | None,
+    require_substantive_claims: bool = True,
 ) -> VerificationResult:
     issues: list[VerificationIssue] = []
     supported = 0
     unsupported = 0
+    supported_texts: list[str] = []
     total = len(output.claims)
 
     if output.outcome_class != reasoning.outcome_class.value:
@@ -59,9 +65,22 @@ def verify_explanation(
             )
         )
 
+    if require_substantive_claims and total == 0:
+        issues.append(
+            VerificationIssue(
+                code="empty_claims_required",
+                message="substantive explanation requires at least one verified claim",
+            )
+        )
+
     chunk_map = {c.chunk_id: c for c in (evidence.chunks if evidence else [])}
     for claim in output.claims:
         claim_ok = True
+        if not claim.chunk_ids:
+            issues.append(
+                VerificationIssue(code="missing_chunk_ids", message="claim must cite evidence")
+            )
+            claim_ok = False
         for cid in claim.chunk_ids:
             if cid not in chunk_map:
                 issues.append(
@@ -92,6 +111,7 @@ def verify_explanation(
             claim_ok = False
         if claim_ok and claim.chunk_ids:
             supported += 1
+            supported_texts.append(claim.text.strip())
         elif claim.chunk_ids:
             unsupported += 1
 
@@ -102,6 +122,14 @@ def verify_explanation(
             )
             break
 
+    if _summary_needs_claims(output.summary) and not supported_texts:
+        issues.append(
+            VerificationIssue(
+                code="unsupported_summary",
+                message="summary contains substantive eligibility content without verified claims",
+            )
+        )
+
     if total > 0 and unsupported > 0:
         issues.append(
             VerificationIssue(
@@ -110,14 +138,22 @@ def verify_explanation(
             )
         )
 
-    ok = not issues and (total == 0 or supported == total)
+    ok = not issues and (not require_substantive_claims or supported > 0)
     return VerificationResult(
         ok=ok,
         issues=issues,
         claims_total=total,
         claims_supported=supported,
         claims_unsupported=unsupported,
+        supported_claim_texts=supported_texts,
     )
+
+
+def _summary_needs_claims(summary: str) -> bool:
+    stripped = summary.strip()
+    if len(stripped) < 20:
+        return False
+    return bool(_SUBSTANTIVE_SUMMARY_RE.search(stripped))
 
 
 @dataclass(frozen=True)
@@ -128,8 +164,7 @@ class GroundingAssessment:
 
 def assess_claim_grounding(claim_text: str, span: str) -> GroundingAssessment:
     """
-    Conservative: require a multi-word phrase from the claim to appear in the span.
-    Rejects likely negation flip and overlap-only matches.
+    Conservative phrase-overlap check — not semantic entailment; abstains when uncertain.
     """
     if not claim_text.strip() or not span.strip():
         return GroundingAssessment(supported=False, failure_code="empty_span")

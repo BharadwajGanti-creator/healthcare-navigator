@@ -43,6 +43,11 @@ class EvidenceReasonCode(StrEnum):
     RULE_ARTIFACT_NOT_APPROVED = "rule_artifact_not_approved"
     SOURCE_EFFECTIVE_FOR_ASSESSMENT = "source_effective_for_assessment"
     SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT = "source_not_effective_for_assessment"
+    SOURCE_EFFECTIVE_DATES_VERIFIED = "source_effective_dates_verified"
+    SOURCE_EFFECTIVE_DATES_UNVERIFIED = "source_effective_dates_unverified"
+    RULE_EFFECTIVE_DATES_VERIFIED = "rule_effective_dates_verified"
+    RULE_EFFECTIVE_DATES_UNVERIFIED = "rule_effective_dates_unverified"
+    SYNTHETIC_ISOLATED_EFFECTIVE_DATE_WAIVER = "synthetic_isolated_effective_date_waiver"
     RETRIEVAL_OK = "retrieval_ok"
     RETRIEVAL_FAILED = "retrieval_failed"
     NO_CONTRADICTORY_EVIDENCE = "no_contradictory_evidence"
@@ -59,7 +64,6 @@ NARRATIVE_REQUIRED_GATES: frozenset[EvidenceReasonCode] = frozenset(
         EvidenceReasonCode.INPUT_COMPLETE,
         EvidenceReasonCode.CORPUS_FRESH,
         EvidenceReasonCode.RULE_ARTIFACT_APPROVED,
-        EvidenceReasonCode.SOURCE_EFFECTIVE_FOR_ASSESSMENT,
         EvidenceReasonCode.RETRIEVAL_OK,
         EvidenceReasonCode.NO_CONTRADICTORY_EVIDENCE,
         EvidenceReasonCode.THRESHOLD_COMPUTED,
@@ -89,9 +93,25 @@ class EvidenceGateResult(BaseModel):
     @property
     def narrative_permitted(self) -> bool:
         passed = set(self.passed_codes)
-        return NARRATIVE_REQUIRED_GATES.issubset(passed)
+        failed = set(self.failed_codes)
+        if not NARRATIVE_REQUIRED_GATES.issubset(passed):
+            return False
+        if EvidenceReasonCode.RULE_EFFECTIVE_DATES_VERIFIED not in passed:
+            return False
+        if EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_VERIFIED in passed:
+            return EvidenceReasonCode.SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT not in failed
+        if EvidenceReasonCode.SYNTHETIC_ISOLATED_EFFECTIVE_DATE_WAIVER in passed:
+            return EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_UNVERIFIED in failed
+        return False
 
     @property
     def prerequisites_for_narrative_met(self) -> bool:
         passed = set(self.passed_codes)
-        return NARRATIVE_PREREQUISITE_GATES.issubset(passed)
+        failed = set(self.failed_codes)
+        if not NARRATIVE_PREREQUISITE_GATES.issubset(passed):
+            return False
+        if EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_VERIFIED in passed:
+            return EvidenceReasonCode.SOURCE_NOT_EFFECTIVE_FOR_ASSESSMENT not in failed
+        if EvidenceReasonCode.SYNTHETIC_ISOLATED_EFFECTIVE_DATE_WAIVER in passed:
+            return EvidenceReasonCode.SOURCE_EFFECTIVE_DATES_UNVERIFIED in failed
+        return False

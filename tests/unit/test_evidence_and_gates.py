@@ -69,6 +69,7 @@ def evidence_pack() -> EvidencePack:
         ],
         corpus_status=CorpusFreshnessStatus.FRESH,
         oldest_primary_effective_from=date(2024, 1, 1),
+        has_unknown_effective_dates=False,
     )
 
 

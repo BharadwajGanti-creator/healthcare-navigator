@@ -20,5 +20,6 @@ def build_explanation_client(settings: AppSettings) -> ExplanationLLMClient:
             allowed_hosts=settings.llm_allowed_hosts,
             max_response_bytes=settings.llm_max_response_bytes,
             timeout_s=settings.llm_timeout_s,
+            max_retry_after_s=settings.llm_max_retry_after_s,
         )
     return StubExplanationClient()

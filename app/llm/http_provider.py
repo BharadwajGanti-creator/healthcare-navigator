@@ -4,15 +4,22 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any
 
 import httpx
 
 from app.contracts.llm_explanation import LLMExplanationOutput
+from app.llm.http_retry import (
+    is_transient_http_error,
+    parse_retry_after_seconds,
+    read_bounded_response_bytes,
+)
 from app.llm.http_security import HttpSecurityError, validate_llm_api_base
 from app.llm.protocol import ExplanationLLMClient, ExplanationRequest
 
 DEFAULT_MAX_RESPONSE_BYTES = 64_000
+DEFAULT_MAX_RETRY_AFTER_S = 30.0
 
 
 class HttpExplanationClient(ExplanationLLMClient):
@@ -26,6 +33,7 @@ class HttpExplanationClient(ExplanationLLMClient):
         allowed_hosts: frozenset[str],
         max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
         timeout_s: float = 20.0,
+        max_retry_after_s: float = DEFAULT_MAX_RETRY_AFTER_S,
     ) -> None:
         self._api_base = validate_llm_api_base(api_base, allowed_hosts=allowed_hosts)
         self._api_key = api_key
@@ -33,6 +41,7 @@ class HttpExplanationClient(ExplanationLLMClient):
         self._max_retries = max(0, min(max_retries, 2))
         self._max_response_bytes = max_response_bytes
         self._timeout_s = timeout_s
+        self._max_retry_after_s = max_retry_after_s
 
     @classmethod
     def from_env(
@@ -45,6 +54,7 @@ class HttpExplanationClient(ExplanationLLMClient):
         allowed_hosts: frozenset[str],
         max_response_bytes: int,
         timeout_s: float,
+        max_retry_after_s: float = DEFAULT_MAX_RETRY_AFTER_S,
     ):
         key = os.environ.get(api_key_env)
         if not api_base or not key:
@@ -57,6 +67,7 @@ class HttpExplanationClient(ExplanationLLMClient):
             allowed_hosts=allowed_hosts,
             max_response_bytes=max_response_bytes,
             timeout_s=timeout_s,
+            max_retry_after_s=max_retry_after_s,
         )
 
     def explain(self, request: ExplanationRequest) -> LLMExplanationOutput:
@@ -82,10 +93,9 @@ class HttpExplanationClient(ExplanationLLMClient):
                         headers={"Authorization": f"Bearer {self._api_key}"},
                         json=payload,
                     )
-                resp.raise_for_status()
-                raw = resp.content
-                if len(raw) > self._max_response_bytes:
-                    raise ValueError("LLM response exceeds size limit")
+                    if resp.is_error:
+                        resp.raise_for_status()
+                    raw = read_bounded_response_bytes(resp, self._max_response_bytes)
                 content = json.loads(raw)["choices"][0]["message"]["content"]
                 data = json.loads(content)
                 return LLMExplanationOutput.model_validate(data)
@@ -93,6 +103,15 @@ class HttpExplanationClient(ExplanationLLMClient):
                 raise
             except Exception as exc:
                 last_err = exc
-                if attempt >= self._max_retries:
+                if attempt >= self._max_retries or not is_transient_http_error(exc):
                     break
+                delay_s = 0.0
+                if isinstance(exc, httpx.HTTPStatusError):
+                    parsed = parse_retry_after_seconds(
+                        exc.response, max_retry_after_s=self._max_retry_after_s
+                    )
+                    if parsed is not None:
+                        delay_s = parsed
+                if delay_s > 0:
+                    time.sleep(delay_s)
         raise RuntimeError("LLM HTTP explain failed") from last_err

@@ -20,6 +20,10 @@ class WorkflowDeps:
     llm_include_financial_amounts: bool
     llm_max_tokens: int
     llm_timeout_s: float
+    llm_budgeted_context: bool = False
+    llm_input_token_budget: int = 400
+    llm_context_max_chunks: int = 5
+    llm_model: str = "gpt-4o-mini"
 
     @property
     def synthetic_artifacts_permitted(self) -> bool:
@@ -38,4 +42,8 @@ class WorkflowDeps:
             llm_include_financial_amounts=settings.llm_include_financial_amounts,
             llm_max_tokens=settings.llm_max_tokens,
             llm_timeout_s=settings.llm_timeout_s,
+            llm_budgeted_context=settings.llm_budgeted_context,
+            llm_input_token_budget=settings.llm_input_token_budget,
+            llm_context_max_chunks=settings.llm_context_max_chunks,
+            llm_model=settings.llm_model,
         )

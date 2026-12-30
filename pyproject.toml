@@ -14,6 +14,7 @@ dependencies = [
     "uvicorn[standard]>=0.32,<1",
     "langgraph>=0.4,<1",
     "typing-extensions>=4.12,<5",
+    "tiktoken>=0.14,<1",
 ]
 
 [project.scripts]
@@ -27,7 +28,6 @@ hcnav-api = "app.main:run"
 dev = [
     "pytest>=8.3,<9",
     "ruff>=0.8,<1",
-    "tiktoken>=0.14,<1",
 ]
 examples = [
     "langgraph>=0.4,<1",

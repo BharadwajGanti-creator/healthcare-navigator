@@ -20,8 +20,7 @@ from app.domain.gates import evaluate_evidence_gates
 from app.domain.gp_visit_card.engine import assess_deterministic
 from app.graph.citations import bind_provenance_citations
 from app.graph.deps import WorkflowDeps
-from app.llm.prompt import build_explanation_prompts
-from app.llm.protocol import ExplanationRequest
+from app.llm.prepare import prepare_explanation
 from app.llm.verify import verify_explanation
 from app.observability.logging import log_workflow_event
 from app.retrieval.service import retrieve_lexical
@@ -192,91 +191,173 @@ def evaluate_narrative_gates(state: GraphState, *, deps: WorkflowDeps) -> dict:
     return {"evidence_gates": gates}
 
 
-def generate_explanation(state: GraphState, *, deps: WorkflowDeps) -> dict:
-    """Substantive explanation only after full narrative gates pass."""
-    assert state.evidence_gates and state.evidence_gates.narrative_permitted
+
+def generate_explanation(
+    state: GraphState,
+    *,
+    deps: WorkflowDeps,
+) -> dict:
+    """Generate an explanation using only transmitted evidence."""
+
+    assert state.evidence_gates
+    assert state.evidence_gates.narrative_permitted
     assert state.reasoning and state.evidence
 
+    # Preserve the existing default behavior.
     if not deps.llm_enabled:
         outcome = state.reasoning.outcome_class.value
         track = state.reasoning.rule_track
-        explanation = (
-            "[Deterministic explanation stub — not a live LLM.]\n\n"
-            f"Indicative outcome: **{outcome}** (track: {track}). "
-            "This summarises structured reasoning only; confirm with HSE official sources."
-        )
-        return {"explanation_md": explanation, "explanation_verified": True}
 
-    system_prompt, user_prompt = build_explanation_prompts(
-        reasoning=state.reasoning,
-        evidence=state.evidence,
-        include_financial_amounts=deps.llm_include_financial_amounts,
-    )
-    try:
-        llm_out = deps.llm_client.explain(
-            ExplanationRequest(
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                max_tokens=deps.llm_max_tokens,
-                timeout_s=deps.llm_timeout_s,
-            )
+        explanation = (
+            "[Deterministic explanation stub "
+            "— not a live LLM.]\n\n"
+            f"Indicative outcome: **{outcome}** "
+            f"(track: {track}). "
+            "This summarises structured reasoning "
+            "only; confirm with HSE official sources."
         )
-    except Exception as exc:
+
         return {
-            "fallback_message": "Explanation provider unavailable; using safe fallback.",
-            "explanation_md": None,
-            "errors": [
-                WorkflowError(
-                    code=ErrorCode.LLM_ERROR,
-                    message=str(exc),
-                    node="generate_explanation",
-                )
-            ],
-            "explanation_verified": False,
+            "explanation_md": explanation,
+            "explanation_verified": True,
         }
 
-    verification = verify_explanation(
-        output=llm_out, reasoning=state.reasoning, evidence=state.evidence
-    )
+    try:
+        prepared = prepare_explanation(
+            reasoning=state.reasoning,
+            evidence=state.evidence,
+            budgeted=deps.llm_budgeted_context,
+            max_input_tokens=(
+                deps.llm_input_token_budget
+            ),
+            max_chunks=deps.llm_context_max_chunks,
+            model_name=deps.llm_model,
+            include_financial_amounts=(
+                deps.llm_include_financial_amounts
+            ),
+            max_output_tokens=deps.llm_max_tokens,
+            timeout_s=deps.llm_timeout_s,
+        )
+
+        selected = prepared.selected_evidence
+
+        # Bind provenance before invoking the model.
+        citations, citation_errors = (
+            bind_provenance_citations(
+                deps.data_dir,
+                selected,
+                max_citations=len(selected.chunks),
+            )
+        )
+
+        selected_ids = {
+            chunk.chunk_id
+            for chunk in selected.chunks
+        }
+
+        bound_ids = {
+            citation.chunk_id
+            for citation in citations
+        }
+
+        if citation_errors or bound_ids != selected_ids:
+            return _explanation_failure(
+                "selected_provenance_failed"
+            )
+
+        llm_out = deps.llm_client.explain(
+            prepared.request
+        )
+
+        verification = verify_explanation(
+            output=llm_out,
+            reasoning=state.reasoning,
+            evidence=selected,
+        )
+
+    except Exception:
+        return _explanation_failure(
+            "explanation_preparation_or_provider_failed"
+        )
+
     log_workflow_event(
         request_id=state.request.request_id,
         event="llm_verification",
         claims_total=verification.claims_total,
         claims_supported=verification.claims_supported,
         claims_unsupported=verification.claims_unsupported,
-        unsupported_claim_rate=verification.unsupported_claim_rate,
+        unsupported_claim_rate=(
+            verification.unsupported_claim_rate
+        ),
         ok=verification.ok,
     )
+
     if not verification.ok:
-        return _verified_claims_fallback_body(state, issues=verification.issues)
+        return _explanation_failure(
+            "selected_evidence_verification_failed"
+        )
 
-    claim_lines = [f"- {text}" for text in verification.supported_claim_texts]
+    cited_ids = {
+        chunk_id
+        for claim in llm_out.claims
+        for chunk_id in claim.chunk_ids
+    }
+
+    published_citations = [
+        citation
+        for citation in citations
+        if citation.chunk_id in cited_ids
+    ]
+
+    citation_map = {
+        citation.chunk_id: citation.citation_id
+        for citation in published_citations
+    }
+
+    claim_lines = []
+
+    for claim in llm_out.claims:
+        references = ", ".join(
+            citation_map[chunk_id]
+            for chunk_id in claim.chunk_ids
+        )
+        claim_lines.append(
+            f"- {claim.text.strip()} [{references}]"
+        )
+
     body = "\n".join(claim_lines)
-    if llm_out.disclaimer:
-        body = f"{body}\n\n{llm_out.disclaimer}" if body else llm_out.disclaimer
-    return {"explanation_md": body or None, "explanation_verified": bool(claim_lines)}
 
-
-def _verified_claims_fallback_body(state: GraphState, *, issues: list) -> dict:
-    reasoning = state.reasoning
-    assert reasoning is not None
-    stub = (
-        "[Deterministic explanation fallback — LLM output not published.]\n\n"
-        f"Indicative outcome: **{reasoning.outcome_class.value}** (track: {reasoning.rule_track}). "
-        "This summarises structured reasoning only; confirm with HSE official sources."
+    body += (
+        "\n\nIndicative navigation only "
+        "— confirm with HSE official sources."
     )
+
     return {
-        "explanation_md": stub,
+        "explanation_md": body,
+        "explanation_verified": True,
+        "citations": published_citations,
+    }
+
+
+def _explanation_failure(reason: str) -> dict:
+    """Do not publish unverified generated content."""
+
+    return {
+        "fallback_message": (
+            "Unable to provide a verified explanation. "
+            "Please confirm with HSE official sources."
+        ),
+        "explanation_md": None,
+        "explanation_verified": False,
+        "citations": [],
         "errors": [
             WorkflowError(
                 code=ErrorCode.LLM_ERROR,
-                message=i.message,
-                detail={"code": i.code},
+                message="Explanation verification failed",
+                detail={"reason": reason},
                 node="generate_explanation",
             )
-            for i in issues
         ],
-        "explanation_verified": False,
     }
 
 

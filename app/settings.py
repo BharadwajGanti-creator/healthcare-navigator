@@ -37,6 +37,9 @@ class AppSettings:
     llm_max_response_bytes: int = 64_000
     llm_max_retry_after_s: float = 30.0
     hse_application_url: str = "https://www2.hse.ie/services/schemes-allowances/gp-visit-cards/gp-visit-cards/"
+    llm_budgeted_context: bool = False
+    llm_input_token_budget: int = 400
+    llm_context_max_chunks: int = 5
 
     def __post_init__(self) -> None:
         if not isinstance(self.data_dir, Path):
@@ -95,6 +98,23 @@ class AppSettings:
             ),
             llm_max_retry_after_s=float(
                 os.environ.get("HCNAV_LLM_MAX_RETRY_AFTER_S", "30")
+            ),
+            llm_budgeted_context=(
+                os.environ.get(
+                    "HCNAV_LLM_BUDGETED_CONTEXT", "false"
+                ).lower() in {"1", "true", "yes"}
+            ),
+
+            llm_input_token_budget=int(
+                os.environ.get(
+                    "HCNAV_LLM_INPUT_TOKEN_BUDGET", "400"
+                )
+            ),
+
+            llm_context_max_chunks=int(
+                os.environ.get(
+                    "HCNAV_LLM_CONTEXT_MAX_CHUNKS", "5"
+                )
             ),
         )
 
